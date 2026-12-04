@@ -332,6 +332,32 @@ function main(config) {
     : [];
 
 
+
+  // Mihomo removed the top-level global-client-fingerprint setting.
+  // Keep the intended uTLS fingerprint for supported proxy types.
+  var legacyFingerprint = config["global-client-fingerprint"];
+
+  if (typeof legacyFingerprint === "string" && legacyFingerprint.trim()) {
+
+    originalProxies.forEach(function(proxy) {
+
+      if (!proxy || proxy["client-fingerprint"]) return;
+
+      var type = String(proxy.type || "").toLowerCase();
+
+      if (type === "vmess" || type === "vless" || type === "trojan" || type === "anytls") {
+
+        proxy["client-fingerprint"] = legacyFingerprint;
+
+      }
+
+    });
+
+  }
+
+  delete config["global-client-fingerprint"];
+
+
   var proxyNames = [];
 
   originalProxies.forEach(function(proxy) {
@@ -1840,6 +1866,65 @@ function main(config) {
 
 
   // ================================================================
+  // ================================================================
+  // 30a. Validate all outbound group references
+  // ================================================================
+
+  // Some airport policy groups are intentionally dropped by this override.
+  // Check the final outbound graph to avoid referencing missing targets.
+  var validGroupTargets = Object.create(null);
+
+  proxyNames.forEach(function(name) { validGroupTargets[name] = true; });
+
+  Object.keys(builtinTargets).forEach(function(name) {
+
+    validGroupTargets[name] = true;
+
+  });
+
+  config["proxy-groups"].forEach(function(group) {
+
+    if (group && group.name) validGroupTargets[group.name] = true;
+
+  });
+
+  config["proxy-groups"].forEach(function(group) {
+
+    if (!Array.isArray(group.proxies)) return;
+
+    var repaired = [];
+
+    group.proxies.forEach(function(name) {
+
+      if (typeof name !== "string") return;
+
+      if (validGroupTargets[name]) {
+
+        repaired.push(name);
+
+      } else if (/^[^a-z0-9]*direct$/i.test(name) || /^[^a-z0-9]*直连$/i.test(name)) {
+
+        // Alias such as "🎯Direct" should use Mihomo's builtin DIRECT.
+        repaired.push("DIRECT");
+
+      }
+
+      // Unknown group references are dropped, never left dangling.
+
+    });
+
+    // A group with no valid members needs a safe fallback.
+    if (repaired.length === 0 && (!Array.isArray(group.use) || group.use.length === 0)) {
+
+      repaired = [group.name === "网络检测" ? "一键代理" : "REJECT"];
+
+    }
+
+    group.proxies = repaired;
+
+  });
+
+
   // 31. Routing rules
   //
   // IMPORTANT:
