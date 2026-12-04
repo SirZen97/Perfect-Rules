@@ -366,6 +366,8 @@ function main(config) {
 
     "一键代理": "Proxy.png",
 
+    "低倍率节点": "Proxy.png",
+
     "国内直连": "China.png",
 
     "AI": "AI.png",
@@ -433,6 +435,8 @@ function main(config) {
   var managedGroups = {
 
     "一键代理": true,
+
+    "低倍率节点": true,
 
     "国内直连": true,
 
@@ -1547,6 +1551,47 @@ function main(config) {
 
 
   // ================================================================
+
+  // ================================================================
+  // 25a. Low-multiplier automatic selection (0.x or 实验)
+  // ================================================================
+
+  var lowMultiplierNodes = proxyNames.filter(function(name) {
+
+    var text = String(name);
+
+    // Do not confuse 0.x with 10.x or an IPv4 address.
+    return /实验/.test(text) || /(^|[^0-9.])0\.[0-9]+(?![0-9.])/.test(text);
+
+  });
+
+  var lowMultiplierGroup = {
+
+    "name": "低倍率节点",
+
+    "type": "url-test",
+
+    "proxies": lowMultiplierNodes.length ? lowMultiplierNodes : ["REJECT"],
+
+    "url": "https://www.gstatic.com/generate_204",
+
+    "interval": 300,
+
+    "timeout": 5000,
+
+    "tolerance": 50,
+
+    "lazy": true,
+
+    "max-failed-times": 3,
+
+    "expected-status": 204,
+
+    "icon": getGroupIcon("低倍率节点")
+
+  };
+
+
   // 26. Domestic Direct
   // ================================================================
 
@@ -1590,7 +1635,9 @@ function main(config) {
     "proxies":
       availableRegions.concat([
 
-        "国内直连"
+        "国内直连",
+
+        "低倍率节点"
 
       ])
 
@@ -1624,7 +1671,9 @@ function main(config) {
       "proxies":
         availableRegions.concat([
 
-          "国内直连"
+          "国内直连",
+
+          "低倍率节点"
 
         ])
 
@@ -1778,6 +1827,8 @@ function main(config) {
       ])
 
       .concat(regionGroups)
+
+      .concat([lowMultiplierGroup])
 
       .concat([
 
