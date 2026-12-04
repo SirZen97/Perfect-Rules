@@ -1,0 +1,48 @@
+name: Sync upstream Perfect-Rules
+
+on:
+  schedule:
+    # Daily at 02:17 UTC (10:17 China Standard Time / 11:17 Japan Standard Time).
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-perfect-rules-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fork main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Merge upstream changes (preserve fork customizations)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/n0de-sudo/Perfect-Rules.git
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            exit 0
+          fi
+          # Never force-push or choose ours/theirs automatically.
+          # A conflicting upstream change fails this run instead of dropping
+          # the custom low-multiplier url-test group.
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::Upstream merge conflict. No changes pushed; resolve manually."
+            git merge --abort || true
+            exit 1
+          fi
+          git push origin HEAD:main
