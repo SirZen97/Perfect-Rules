@@ -33,6 +33,13 @@ function main(config) {
 
   config["mixed-port"] = 7890;
 
+  // The mixed listener already serves HTTP and SOCKS on this port.
+  ["port", "socks-port", "redir-port", "tproxy-port"].forEach(function(key) {
+    if (Number(config[key]) === config["mixed-port"]) {
+      config[key] = 0;
+    }
+  });
+
   config["mode"] = "rule";
 
   config["unified-delay"] = true;
@@ -75,7 +82,7 @@ function main(config) {
 
     "enable": true,
 
-    "listen": "0.0.0.0:53",
+    "listen": "127.0.0.1:7874",
 
     "prefer-h3": false,
 
@@ -129,21 +136,15 @@ function main(config) {
 
     "nameserver-policy": {
 
-      "geosite:cn": [
+      "rule-set:ChinaDomains,PrivateDomains": [
 
         "https://dns.alidns.com/dns-query",
+
         "https://doh.pub/dns-query"
 
       ],
 
-      "geosite:private": [
-
-        "https://dns.alidns.com/dns-query",
-        "https://doh.pub/dns-query"
-
-      ],
-
-      "geolocation-!cn": [
+      "rule-set:GFW": [
 
         "https://cloudflare-dns.com/dns-query",
         "https://dns.google/dns-query"
@@ -175,15 +176,7 @@ function main(config) {
 
     "fallback-filter": {
 
-      "geoip": true,
-
-      "geoip-code": "CN",
-
-      "geosite": [
-
-        "gfw"
-
-      ],
+      "geoip": false,
 
       "domain": [
 
@@ -1149,22 +1142,28 @@ function main(config) {
   var ruleBaseURL =
     "https://cdn.jsdelivr.net/gh/n0de-sudo/Perfect-Rules@main/Clash/rules/";
 
+  var geoRuleBaseURL =
+    "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/";
+
 
   // ================================================================
   // 20. Rule Provider factory
   // ================================================================
 
-  function createRuleProvider(filename) {
+  function createRuleProvider(url, filename, behavior, format) {
 
     return {
 
       "type": "http",
 
-      "behavior": "classical",
+      "behavior": behavior,
 
-      "format": "yaml",
+      "format": format,
 
-      "url": ruleBaseURL + filename,
+      "url": url,
+
+      // Bootstrap rules before any subscription proxy is available.
+      "proxy": "DIRECT",
 
       "path": "./rules/" + filename,
 
@@ -1172,6 +1171,18 @@ function main(config) {
 
     };
 
+  }
+
+
+  // Precompiled rulesets avoid loading GeoIP and GeoSite databases on iOS.
+  function createGeoRuleProvider(category, code) {
+    var filename = code + ".mrs";
+    return createRuleProvider(
+      geoRuleBaseURL + category + "/" + filename,
+      category + "-" + filename,
+      category === "geoip" ? "ipcidr" : "domain",
+      "mrs"
+    );
   }
 
 
@@ -1187,40 +1198,46 @@ function main(config) {
   config["rule-providers"] = {
 
     "AI":
-      createRuleProvider("ai.yaml"),
+      createGeoRuleProvider("geosite", "category-ai-!cn"),
 
     "YouTube":
-      createRuleProvider("youtube.yaml"),
+      createGeoRuleProvider("geosite", "youtube"),
 
     "Google":
-      createRuleProvider("google.yaml"),
+      createGeoRuleProvider("geosite", "google"),
 
     "GitHub":
-      createRuleProvider("github.yaml"),
+      createRuleProvider(ruleBaseURL + "github.yaml", "github.yaml", "classical", "yaml"),
 
     "Netflix":
-      createRuleProvider("netflix.yaml"),
+      createGeoRuleProvider("geosite", "netflix"),
 
     "Spotify":
-      createRuleProvider("spotify.yaml"),
+      createGeoRuleProvider("geosite", "spotify"),
 
     "Steam":
-      createRuleProvider("steam.yaml"),
+      createGeoRuleProvider("geosite", "steam"),
 
     "Telegram":
-      createRuleProvider("telegram.yaml"),
+      createGeoRuleProvider("geosite", "telegram"),
 
     "TikTok":
-      createRuleProvider("tiktok.yaml"),
+      createGeoRuleProvider("geosite", "tiktok"),
 
     "Apple":
-      createRuleProvider("apple.yaml"),
+      createGeoRuleProvider("geosite", "apple"),
 
     "Microsoft":
-      createRuleProvider("microsoft.yaml"),
+      createGeoRuleProvider("geosite", "microsoft"),
 
     "NetworkTest":
-      createRuleProvider("network-test.yaml")
+      createRuleProvider(ruleBaseURL + "network-test.yaml", "network-test.yaml", "classical", "yaml"),
+
+    "PrivateDomains": createGeoRuleProvider("geosite", "private"),
+    "PrivateIPs": createGeoRuleProvider("geoip", "private"),
+    "ChinaDomains": createGeoRuleProvider("geosite", "cn"),
+    "ChinaIPs": createGeoRuleProvider("geoip", "cn"),
+    "GFW": createGeoRuleProvider("geosite", "gfw")
 
   };
 
@@ -2061,18 +2078,18 @@ function main(config) {
     // Private
     // --------------------------------------------------------------
 
-    "GEOSITE,private,国内直连",
+    "RULE-SET,PrivateDomains,国内直连",
 
-    "GEOIP,private,国内直连,no-resolve",
+    "RULE-SET,PrivateIPs,国内直连,no-resolve",
 
 
     // --------------------------------------------------------------
     // China
     // --------------------------------------------------------------
 
-    "GEOSITE,cn,国内直连",
+    "RULE-SET,ChinaDomains,国内直连",
 
-    "GEOIP,cn,国内直连,no-resolve",
+    "RULE-SET,ChinaIPs,国内直连,no-resolve",
 
 
     // --------------------------------------------------------------
